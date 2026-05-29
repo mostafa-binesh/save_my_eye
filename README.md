@@ -6,9 +6,9 @@ SaveMyEye is a Windows desktop app built with Python and CustomTkinter to reduce
 - Focus and break intervals you can adjust to your routine
 - English and Persian interface support
 - Light, dark, and system theme modes
-- Full-screen break overlay with companion visuals
-- Built-in and custom companions
-- Local 24-hour completed/skipped break stats
+- Full-screen break overlay with built-in and custom companions
+- Persistent user settings between launches
+- Local 24-hour completed and skipped break stats
 
 ## Requirements
 - Windows
@@ -30,5 +30,6 @@ pyinstaller --noconfirm SaveMyEye.spec
 The built executable will be created in `dist/`.
 
 ## Project Notes
-- Runtime data such as `stats.json`, `savemyeye.sqlite3`, and `companion_images/` is generated locally and intentionally excluded from version control.
-- `make_icon.py` can be used to regenerate `icon.ico` from `icon.png`.
+- App data is stored in `%LOCALAPPDATA%\SaveMyEye` on Windows.
+- `make_icon.py` regenerates `icon.ico` from `icon.png`.
+- The runtime database, stats file, companion uploads, and settings are intentionally excluded from version control.

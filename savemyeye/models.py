@@ -36,12 +36,13 @@ class Settings:
     def from_dict(cls, data: dict | None) -> "Settings":
         if not isinstance(data, dict):
             return cls()
+        defaults = cls()
         return cls(
-            language=str(data.get("language", cls.language)),
-            theme=str(data.get("theme", cls.theme)),
-            interval_mins=max(1, int(data.get("interval_mins", cls.interval_mins))),
-            break_seconds=max(10, int(data.get("break_seconds", cls.break_seconds))),
-            selected_companion=str(data.get("selected_companion", cls.selected_companion)),
+            language=str(data.get("language", defaults.language)),
+            theme=str(data.get("theme", defaults.theme)),
+            interval_mins=max(1, int(data.get("interval_mins", defaults.interval_mins))),
+            break_seconds=max(10, int(data.get("break_seconds", defaults.break_seconds))),
+            selected_companion=str(data.get("selected_companion", defaults.selected_companion)),
         )
 
     def to_dict(self) -> dict:

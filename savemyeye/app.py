@@ -792,7 +792,7 @@ class SaveMyEyeApp(ctk.CTk):
             messagebox.showerror(WINDOW_TITLE, "This image could not be opened.")
 
     def save_companion(self) -> None:
-        name = self.companion_name_entry.get().strip()
+        name = self.companion_name_entry.get().strip()[:50]
         editing_companion = self.get_editing_companion()
 
         if not name:

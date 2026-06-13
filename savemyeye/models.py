@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import logging
 from dataclasses import asdict, dataclass
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(slots=True)
@@ -36,11 +39,21 @@ class Settings:
     def from_dict(cls, data: dict | None) -> "Settings":
         if not isinstance(data, dict):
             return cls()
+        try:
+            interval_mins = max(1, int(data.get("interval_mins", cls.interval_mins)))
+        except (ValueError, TypeError):
+            logger.warning("Invalid interval_mins value %r, using default", data.get("interval_mins"))
+            interval_mins = cls.interval_mins
+        try:
+            break_seconds = max(10, int(data.get("break_seconds", cls.break_seconds)))
+        except (ValueError, TypeError):
+            logger.warning("Invalid break_seconds value %r, using default", data.get("break_seconds"))
+            break_seconds = cls.break_seconds
         return cls(
             language=str(data.get("language", cls.language)),
             theme=str(data.get("theme", cls.theme)),
-            interval_mins=max(1, int(data.get("interval_mins", cls.interval_mins))),
-            break_seconds=max(10, int(data.get("break_seconds", cls.break_seconds))),
+            interval_mins=interval_mins,
+            break_seconds=break_seconds,
             selected_companion=str(data.get("selected_companion", cls.selected_companion)),
         )
 

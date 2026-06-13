@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import shutil
 import sqlite3
 import uuid
@@ -8,6 +9,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from .models import Companion, Settings
+
+logger = logging.getLogger(__name__)
 
 
 class StatsStore:
@@ -21,10 +24,14 @@ class StatsStore:
         try:
             return json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError, TypeError):
+            logger.warning("Corrupted stats file at %s, starting fresh", self.path, exc_info=True)
             return []
 
     def _save(self) -> None:
-        self.path.write_text(json.dumps(self.events, ensure_ascii=False, indent=2), encoding="utf-8")
+        try:
+            self.path.write_text(json.dumps(self.events, ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError:
+            logger.error("Failed to write stats file at %s", self.path, exc_info=True)
 
     def log(self, action: str) -> None:
         self.events.append({"time": datetime.now().isoformat(), "action": action})
@@ -56,11 +63,15 @@ class SettingsStore:
         try:
             payload = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError, TypeError):
+            logger.warning("Corrupted settings file at %s, using defaults", self.path, exc_info=True)
             return Settings()
         return Settings.from_dict(payload)
 
     def save(self, settings: Settings) -> None:
-        self.path.write_text(json.dumps(settings.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+        try:
+            self.path.write_text(json.dumps(settings.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError:
+            logger.error("Failed to write settings file at %s", self.path, exc_info=True)
 
 
 class CompanionRepository:
@@ -174,9 +185,14 @@ class CompanionRepository:
 
     def _copy_image(self, source_path: str) -> str:
         source = Path(source_path)
+        if not source.exists():
+            raise FileNotFoundError(f"Companion image not found: {source}")
         extension = source.suffix.lower() or ".png"
         target = self.image_dir / f"{uuid.uuid4().hex}{extension}"
-        shutil.copy2(source, target)
+        try:
+            shutil.copy2(source, target)
+        except OSError as exc:
+            raise OSError(f"Failed to copy companion image to {target}") from exc
         return str(target)
 
     def _delete_managed_file(self, image_path: str) -> None:

@@ -53,4 +53,7 @@ class AppPaths:
         path = Path(image_path)
         if path.is_absolute():
             return path
-        return self.resource_path(path)
+        resolved = self.resource_path(path).resolve()
+        if not resolved.is_relative_to(self.resource_dir.resolve()):
+            raise ValueError(f"Image path escapes resource directory: {image_path}")
+        return resolved

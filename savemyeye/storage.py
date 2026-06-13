@@ -7,6 +7,8 @@ import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from PIL import Image
+
 from .models import Companion, Settings
 
 
@@ -28,7 +30,22 @@ class StatsStore:
 
     def log(self, action: str) -> None:
         self.events.append({"time": datetime.now().isoformat(), "action": action})
+        self._prune()
         self._save()
+
+    def _prune(self) -> None:
+        cutoff = datetime.now() - timedelta(hours=24)
+        self.events = [
+            event for event in self.events
+            if self._event_after(event, cutoff)
+        ]
+
+    @staticmethod
+    def _event_after(event: dict[str, str], cutoff: datetime) -> bool:
+        try:
+            return datetime.fromisoformat(event["time"]) > cutoff
+        except (KeyError, TypeError, ValueError):
+            return False
 
     def report_last_24h(self) -> tuple[int, int]:
         now = datetime.now()
@@ -174,6 +191,11 @@ class CompanionRepository:
 
     def _copy_image(self, source_path: str) -> str:
         source = Path(source_path)
+        try:
+            with Image.open(source) as img:
+                img.verify()
+        except Exception as exc:
+            raise ValueError(f"File is not a valid image: {source.name}") from exc
         extension = source.suffix.lower() or ".png"
         target = self.image_dir / f"{uuid.uuid4().hex}{extension}"
         shutil.copy2(source, target)

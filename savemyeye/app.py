@@ -47,6 +47,12 @@ from .theme import (
     rtl_text,
     text_align,
 )
+from .widgets import (
+    create_card_frame,
+    create_option_menu,
+    create_section_header,
+    setup_two_column_grid,
+)
 
 WINDOW_TITLE = "Save My Eye"
 CONTACT_EMAIL = "miralaienegar@gmail.com"
@@ -303,21 +309,20 @@ class SaveMyEyeApp(ctk.CTk):
         self.refresh_active_companion_widgets()
         self.sync_companion_selectors()
 
-    def cancel_timer_job(self) -> None:
-        if self.timer_after_id:
+    def _cancel_after(self, attr: str) -> None:
+        after_id = getattr(self, attr, None)
+        if after_id:
             try:
-                self.after_cancel(self.timer_after_id)
+                self.after_cancel(after_id)
             except Exception:
                 pass
-            self.timer_after_id = None
+            setattr(self, attr, None)
+
+    def cancel_timer_job(self) -> None:
+        self._cancel_after("timer_after_id")
 
     def cancel_break_job(self) -> None:
-        if self.break_after_id:
-            try:
-                self.after_cancel(self.break_after_id)
-            except Exception:
-                pass
-            self.break_after_id = None
+        self._cancel_after("break_after_id")
 
     def destroy_break_overlay(self) -> None:
         if self.break_overlay is not None:
@@ -589,61 +594,74 @@ class SaveMyEyeApp(ctk.CTk):
             launch_command=StartupManager.launch_command(self.paths.base_dir / "SaveMyEye.py"),
         )
 
-    def create_stat_card(self, parent, title: str, value: int, accent_color: str):
+    def _create_indicator_card(
+        self,
+        parent,
+        title: str,
+        value,
+        accent_color: str,
+        *,
+        fg_color=CARD_BG,
+        corner_radius: int = 24,
+        padx: int = 6,
+        inner_padx: int = 16,
+        indicator_height: int = 4,
+        indicator_width: int | None = None,
+        title_size: int = 12,
+        value_size: int = 28,
+        value_role: str = "display",
+        top_pady: tuple[int, int] = (14, 10),
+        bottom_pady: tuple[int, int] = (2, 16),
+    ):
+        """Shared logic for stat cards and summary chips."""
         justify, anchor = self.align()
-        card = ctk.CTkFrame(parent, fg_color=CARD_BG, corner_radius=24, border_width=1, border_color=BORDER)
-        card.pack(side="left", expand=True, fill="x", padx=6)
+        card = ctk.CTkFrame(parent, fg_color=fg_color, corner_radius=corner_radius, border_width=1, border_color=BORDER)
+        card.pack(side="left", expand=True, fill="x", padx=padx)
 
-        stripe = ctk.CTkFrame(card, fg_color=accent_color, height=4, corner_radius=999)
-        stripe.pack(fill="x", padx=14, pady=(14, 10))
+        indicator_kwargs: dict = {"fg_color": accent_color, "height": indicator_height, "corner_radius": 999}
+        if indicator_width is not None:
+            indicator_kwargs["width"] = indicator_width
+        indicator = ctk.CTkFrame(card, **indicator_kwargs)
+        indicator.pack(fill="x" if indicator_width is None else "none", anchor=anchor, padx=inner_padx, pady=top_pady)
 
         ctk.CTkLabel(
             card,
             text=self.rtl(title),
-            font=self.ui_font(12, "bold"),
+            font=self.ui_font(title_size, "bold"),
             text_color=MUTED,
             anchor=anchor,
             justify=justify,
-        ).pack(fill="x", padx=16)
+        ).pack(fill="x", padx=inner_padx)
 
+        display_text = self.rtl(str(value)) if not isinstance(value, int) else str(value)
         value_label = ctk.CTkLabel(
             card,
-            text=str(value),
-            font=self.ui_font(28, "bold", "display"),
+            text=display_text,
+            font=self.ui_font(value_size, "bold", value_role),
             text_color=TEXT,
             anchor=anchor,
             justify=justify,
         )
-        value_label.pack(fill="x", padx=16, pady=(2, 16))
+        value_label.pack(fill="x", padx=inner_padx, pady=bottom_pady)
         return value_label
+
+    def create_stat_card(self, parent, title: str, value: int, accent_color: str):
+        return self._create_indicator_card(
+            parent, title, value, accent_color,
+            fg_color=CARD_BG, corner_radius=24, padx=6,
+            inner_padx=16, indicator_height=4,
+            title_size=12, value_size=28,
+            top_pady=(14, 10), bottom_pady=(2, 16),
+        )
 
     def create_summary_chip(self, parent, title: str, value: str, accent_color: str):
-        justify, anchor = self.align()
-        chip = ctk.CTkFrame(parent, fg_color=CARD_MUTED, corner_radius=20, border_width=1, border_color=BORDER)
-        chip.pack(side="left", expand=True, fill="x", padx=4)
-
-        dot = ctk.CTkFrame(chip, fg_color=accent_color, width=10, height=10, corner_radius=999)
-        dot.pack(anchor=anchor, padx=14, pady=(14, 6))
-
-        ctk.CTkLabel(
-            chip,
-            text=self.rtl(title),
-            font=self.ui_font(11, "bold"),
-            text_color=MUTED,
-            anchor=anchor,
-            justify=justify,
-        ).pack(fill="x", padx=14)
-
-        value_label = ctk.CTkLabel(
-            chip,
-            text=self.rtl(value),
-            font=self.ui_font(16, "bold"),
-            text_color=TEXT,
-            anchor=anchor,
-            justify=justify,
+        return self._create_indicator_card(
+            parent, title, value, accent_color,
+            fg_color=CARD_MUTED, corner_radius=20, padx=4,
+            inner_padx=14, indicator_height=10, indicator_width=10,
+            title_size=11, value_size=16,
+            top_pady=(14, 6), bottom_pady=(2, 14),
         )
-        value_label.pack(fill="x", padx=14, pady=(2, 14))
-        return value_label
 
     def create_slider_setting(self, parent, title: str, value: int, from_: int, to: int, unit: str, accent_color: str, command):
         justify, anchor = self.align()
@@ -697,22 +715,7 @@ class SaveMyEyeApp(ctk.CTk):
             justify=justify,
         ).pack(fill="x", padx=16, pady=(16, 8))
 
-        menu = ctk.CTkOptionMenu(
-            block,
-            values=values,
-            command=command,
-            corner_radius=16,
-            fg_color=ACCENT,
-            button_color=ACCENT,
-            button_hover_color=ACCENT_HOVER,
-            dropdown_fg_color=CARD_BG,
-            dropdown_hover_color=CARD_SOFT,
-            font=self.ui_font(13),
-            dropdown_font=self.ui_font(13),
-            anchor=anchor,
-            text_color=BUTTON_TEXT,
-        )
-        menu.set(current_value)
+        menu = create_option_menu(block, self, values, current_value, command, anchor=anchor)
         menu.pack(fill="x", padx=16, pady=(0, 16))
         return menu
 
@@ -846,11 +849,9 @@ class SaveMyEyeApp(ctk.CTk):
         justify, anchor = self.align()
         completed, skipped = self.stats_store.report_last_24h()
 
-        tab.grid_columnconfigure(0, weight=1, uniform="dash")
-        tab.grid_columnconfigure(1, weight=1, uniform="dash")
-        tab.grid_rowconfigure(0, weight=1)
+        setup_two_column_grid(tab, "dash")
 
-        hero = ctk.CTkFrame(tab, fg_color=CARD_SOFT, corner_radius=22, border_width=1, border_color=BORDER)
+        hero = create_card_frame(tab, fg_color=CARD_SOFT)
         hero.grid(row=0, column=0, sticky="nsew", padx=(8, 6), pady=8)
 
         hero_top = ctk.CTkFrame(hero, fg_color="transparent")
@@ -912,7 +913,7 @@ class SaveMyEyeApp(ctk.CTk):
         self.dashboard_skip_value_label = self.create_stat_card(stats_row, self.copy("skipped"), skipped, WARNING)
 
         companion = self.get_selected_companion()
-        companion_card = ctk.CTkFrame(hero, fg_color=CARD_BG, corner_radius=18, border_width=1, border_color=BORDER)
+        companion_card = create_card_frame(hero, corner_radius=18)
         companion_card.pack(fill="both", expand=True, padx=18, pady=(0, 18))
 
         active_image = self.get_companion_image(companion, size=(118, 118))
@@ -940,7 +941,7 @@ class SaveMyEyeApp(ctk.CTk):
         )
         self.active_companion_name_label.pack(fill="x", pady=(4, 0))
 
-        timer_card = ctk.CTkFrame(tab, fg_color=CARD_BG, corner_radius=22, border_width=1, border_color=BORDER)
+        timer_card = create_card_frame(tab)
         timer_card.grid(row=0, column=1, sticky="nsew", padx=(6, 8), pady=8)
 
         self.timer_heading_label = ctk.CTkLabel(
@@ -989,50 +990,19 @@ class SaveMyEyeApp(ctk.CTk):
         justify, anchor = self.align()
         names = [companion.name for companion in self.companions]
 
-        tab.grid_columnconfigure(0, weight=1, uniform="companions")
-        tab.grid_columnconfigure(1, weight=1, uniform="companions")
-        tab.grid_rowconfigure(0, weight=1)
+        setup_two_column_grid(tab, "companions")
 
-        library = ctk.CTkFrame(tab, fg_color=CARD_BG, corner_radius=22, border_width=1, border_color=BORDER)
+        library = create_card_frame(tab)
         library.grid(row=0, column=0, sticky="nsew", padx=(8, 6), pady=8)
 
-        ctk.CTkLabel(
-            library,
-            text=self.rtl(self.copy("companion_library")),
-            font=self.ui_font(22, "bold", "display"),
-            text_color=TEXT,
-            anchor=anchor,
-            justify=justify,
-        ).pack(fill="x", padx=22, pady=(22, 4))
-        ctk.CTkLabel(
-            library,
-            text=self.rtl(self.copy("companion_hint")),
-            font=self.ui_font(12),
-            text_color=MUTED,
-            anchor=anchor,
-            justify=justify,
-            wraplength=430,
-        ).pack(fill="x", padx=22, pady=(0, 18))
+        create_section_header(library, self, self.copy("companion_library"), self.copy("companion_hint"), hint_wraplength=430)
 
-        self.companion_select_menu = ctk.CTkOptionMenu(
-            library,
-            values=names,
-            command=self.select_companion_for_edit,
-            corner_radius=16,
-            fg_color=ACCENT,
-            button_color=ACCENT,
-            button_hover_color=ACCENT_HOVER,
-            dropdown_fg_color=CARD_BG,
-            dropdown_hover_color=CARD_SOFT,
-            font=self.ui_font(13),
-            dropdown_font=self.ui_font(13),
-            text_color=BUTTON_TEXT,
-            anchor=anchor,
+        self.companion_select_menu = create_option_menu(
+            library, self, names, self.session_state.selected_companion, self.select_companion_for_edit, anchor=anchor,
         )
-        self.companion_select_menu.set(self.session_state.selected_companion)
         self.companion_select_menu.pack(fill="x", padx=22, pady=(0, 14))
 
-        preview_card = ctk.CTkFrame(library, fg_color=CARD_MUTED, corner_radius=18, border_width=1, border_color=BORDER)
+        preview_card = create_card_frame(library, fg_color=CARD_MUTED, corner_radius=18)
         preview_card.pack(fill="both", expand=True, padx=22, pady=(0, 22))
         self.companion_preview_label = ctk.CTkLabel(
             preview_card,
@@ -1044,7 +1014,7 @@ class SaveMyEyeApp(ctk.CTk):
         self.companion_status_label = ctk.CTkLabel(preview_card, text="", font=self.ui_font(13, "bold"), text_color=MUTED)
         self.companion_status_label.pack(pady=(0, 24))
 
-        form = ctk.CTkFrame(tab, fg_color=CARD_BG, corner_radius=22, border_width=1, border_color=BORDER)
+        form = create_card_frame(tab)
         form.grid(row=0, column=1, sticky="nsew", padx=(6, 8), pady=8)
 
         ctk.CTkLabel(
@@ -1136,32 +1106,15 @@ class SaveMyEyeApp(ctk.CTk):
     def build_settings_tab(self, tab) -> None:
         justify, anchor = self.align()
 
-        tab.grid_columnconfigure(0, weight=1, uniform="settings")
-        tab.grid_columnconfigure(1, weight=1, uniform="settings")
-        tab.grid_rowconfigure(0, weight=1)
+        setup_two_column_grid(tab, "settings")
 
-        left = ctk.CTkFrame(tab, fg_color=CARD_BG, corner_radius=22, border_width=1, border_color=BORDER)
+        left = create_card_frame(tab)
         left.grid(row=0, column=0, sticky="nsew", padx=(8, 6), pady=8)
-        right = ctk.CTkFrame(tab, fg_color=CARD_BG, corner_radius=22, border_width=1, border_color=BORDER)
+        right = create_card_frame(tab)
         right.grid(row=0, column=1, sticky="nsew", padx=(6, 8), pady=8)
 
         for parent, title, hint in ((left, self.copy("settings"), self.copy("settings_hint")), (right, self.copy("choose_animal"), self.copy("friend_chip"))):
-            ctk.CTkLabel(
-                parent,
-                text=self.rtl(title),
-                font=self.ui_font(20, "bold", "display"),
-                text_color=TEXT,
-                anchor=anchor,
-                justify=justify,
-            ).pack(fill="x", padx=20, pady=(18, 4))
-            ctk.CTkLabel(
-                parent,
-                text=self.rtl(hint),
-                font=self.ui_font(12),
-                text_color=MUTED,
-                anchor=anchor,
-                justify=justify,
-            ).pack(fill="x", padx=20, pady=(0, 14))
+            create_section_header(parent, self, title, hint, title_size=20, padx=20, title_pady=(18, 4), hint_pady=(0, 14))
 
         self.create_slider_setting(left, self.copy("interval"), self.session_state.interval_mins, 1, 60, self.copy("minutes"), ACCENT, self.update_interval_minutes)
         self.create_slider_setting(left, self.copy("break_dur"), self.session_state.break_seconds, 10, 120, self.copy("seconds"), SUCCESS, self.update_break_seconds)
@@ -1184,26 +1137,11 @@ class SaveMyEyeApp(ctk.CTk):
         tab.grid_columnconfigure(0, weight=1)
         tab.grid_rowconfigure(1, weight=1)
 
-        header = ctk.CTkFrame(tab, fg_color=CARD_SOFT, corner_radius=22, border_width=1, border_color=BORDER)
+        header = create_card_frame(tab, fg_color=CARD_SOFT)
         header.grid(row=0, column=0, sticky="ew", padx=8, pady=(8, 6))
-        ctk.CTkLabel(
-            header,
-            text=self.rtl(self.copy("stats_title")),
-            font=self.ui_font(22, "bold", "display"),
-            text_color=TEXT,
-            anchor=anchor,
-            justify=justify,
-        ).pack(fill="x", padx=22, pady=(18, 4))
-        ctk.CTkLabel(
-            header,
-            text=self.rtl(self.copy("stats_hint")),
-            font=self.ui_font(13),
-            text_color=MUTED,
-            anchor=anchor,
-            justify=justify,
-        ).pack(fill="x", padx=22, pady=(0, 18))
+        create_section_header(header, self, self.copy("stats_title"), self.copy("stats_hint"), hint_size=13, title_pady=(18, 4))
 
-        body = ctk.CTkFrame(tab, fg_color=CARD_BG, corner_radius=22, border_width=1, border_color=BORDER)
+        body = create_card_frame(tab)
         body.grid(row=1, column=0, sticky="nsew", padx=8, pady=(6, 8))
 
         stats_row = ctk.CTkFrame(body, fg_color="transparent")
@@ -1211,7 +1149,7 @@ class SaveMyEyeApp(ctk.CTk):
         self.stats_done_value_label = self.create_stat_card(stats_row, self.copy("done"), completed, SUCCESS)
         self.stats_skip_value_label = self.create_stat_card(stats_row, self.copy("skipped"), skipped, WARNING)
 
-        info = ctk.CTkFrame(body, fg_color=CARD_MUTED, corner_radius=18, border_width=1, border_color=BORDER)
+        info = create_card_frame(body, fg_color=CARD_MUTED, corner_radius=18)
         info.pack(fill="x", padx=22, pady=(0, 22))
         ctk.CTkLabel(
             info,

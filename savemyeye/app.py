@@ -1,5 +1,6 @@
 ﻿from __future__ import annotations
 
+import logging
 import math
 import random
 import sqlite3
@@ -47,6 +48,8 @@ from .theme import (
     rtl_text,
     text_align,
 )
+
+logger = logging.getLogger(__name__)
 
 WINDOW_TITLE = "Save My Eye"
 CONTACT_EMAIL = "miralaienegar@gmail.com"
@@ -125,6 +128,7 @@ class SaveMyEyeApp(ctk.CTk):
         try:
             return self.images.themed("logo_light.png", "logo_dark.png", (90, 90))
         except Exception:
+            logger.warning("Could not load logo image", exc_info=True)
             return None
 
     def copy(self, key: str, default: str = "") -> str:
@@ -154,15 +158,18 @@ class SaveMyEyeApp(ctk.CTk):
         return f"{minutes:02d}:{seconds:02d}"
 
     def persist_settings(self) -> None:
-        self.settings_store.save(
-            Settings(
-                language=self.session_state.language,
-                theme=self.session_state.theme,
-                interval_mins=self.session_state.interval_mins,
-                break_seconds=self.session_state.break_seconds,
-                selected_companion=self.session_state.selected_companion,
+        try:
+            self.settings_store.save(
+                Settings(
+                    language=self.session_state.language,
+                    theme=self.session_state.theme,
+                    interval_mins=self.session_state.interval_mins,
+                    break_seconds=self.session_state.break_seconds,
+                    selected_companion=self.session_state.selected_companion,
+                )
             )
-        )
+        except Exception:
+            logger.error("Failed to persist settings", exc_info=True)
 
     def set_app_icon(self) -> None:
         icon_ico_path = self.paths.resource_path("icon.ico")
@@ -173,7 +180,7 @@ class SaveMyEyeApp(ctk.CTk):
                 self.iconbitmap(default=str(icon_ico_path))
                 return
             except Exception:
-                pass
+                logger.warning("Failed to set .ico icon from %s", icon_ico_path, exc_info=True)
 
         if icon_png_path.exists():
             try:
@@ -181,7 +188,7 @@ class SaveMyEyeApp(ctk.CTk):
                     self.tk_icon = ImageTk.PhotoImage(image.copy())
                 self.iconphoto(True, self.tk_icon)
             except Exception:
-                pass
+                logger.warning("Failed to set .png icon from %s", icon_png_path, exc_info=True)
 
     def on_close(self) -> None:
         self.cancel_timer_job()
@@ -220,6 +227,7 @@ class SaveMyEyeApp(ctk.CTk):
                 return self.images.single(companion.light_image_path, size)
             return self.images.themed(companion.light_image_path, companion.dark_image_path, size)
         except Exception:
+            logger.warning("Failed to load image for companion %r", companion.name, exc_info=True)
             return None
 
     def refresh_stats(self) -> None:
@@ -308,7 +316,7 @@ class SaveMyEyeApp(ctk.CTk):
             try:
                 self.after_cancel(self.timer_after_id)
             except Exception:
-                pass
+                logger.debug("Could not cancel timer job", exc_info=True)
             self.timer_after_id = None
 
     def cancel_break_job(self) -> None:
@@ -316,7 +324,7 @@ class SaveMyEyeApp(ctk.CTk):
             try:
                 self.after_cancel(self.break_after_id)
             except Exception:
-                pass
+                logger.debug("Could not cancel break job", exc_info=True)
             self.break_after_id = None
 
     def destroy_break_overlay(self) -> None:
@@ -325,7 +333,7 @@ class SaveMyEyeApp(ctk.CTk):
                 if self.break_overlay.winfo_exists():
                     self.break_overlay.destroy()
             except Exception:
-                pass
+                logger.debug("Could not destroy break overlay", exc_info=True)
         self.break_overlay = None
         self.break_counter_label = None
         self.ani_btn = None
@@ -448,6 +456,7 @@ class SaveMyEyeApp(ctk.CTk):
             self.ani_btn.image = companion_image
             self.ani_btn.pack(pady=(0, 20))
         except Exception:
+            logger.warning("Could not display companion in break overlay", exc_info=True)
             self.ani_btn = None
 
         self.break_counter_label = ctk.CTkLabel(
@@ -789,6 +798,7 @@ class SaveMyEyeApp(ctk.CTk):
             self.companion_preview_image = preview
             self.companion_preview_label.configure(image=preview, text="")
         except Exception:
+            logger.warning("Failed to preview companion image %s", path, exc_info=True)
             messagebox.showerror(WINDOW_TITLE, "This image could not be opened.")
 
     def save_companion(self) -> None:
@@ -1270,7 +1280,15 @@ class SaveMyEyeApp(ctk.CTk):
 
 
 def run() -> None:
+    logging.basicConfig(
+        level=logging.WARNING,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    )
     configure_process()
-    app = SaveMyEyeApp()
-    app.mainloop()
+    try:
+        app = SaveMyEyeApp()
+        app.mainloop()
+    except Exception:
+        logger.critical("Unhandled error in SaveMyEye", exc_info=True)
+        raise
 
